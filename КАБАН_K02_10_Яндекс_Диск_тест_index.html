@@ -265,19 +265,24 @@ $('cloudAuthorize').onclick=async()=>{
 $('cloudDisconnect').onclick=()=>{cloudToken=null;cloudVerifier=null;cloudRemoteMeta=null;$('cloudCode').value='';$('cloudAuthLink').style.display='none';$('cloudAuthLink').removeAttribute('href');cloudUi();cloudMsg('Отключено. Токен удалён из памяти вкладки.');};
 $('cloudConnect').onclick=async()=>{
   const code=$('cloudCode').value.trim();
-  if(!cloudVerifier||!cloudClientId){cloudMsg('Сначала нажмите «1. Получить код у Яндекса».');return;}
+  if(!cloudVerifier||!cloudClientId){cloudMsg('Сессия авторизации потеряна. Нажмите «1. Подготовить ссылку Яндекса», откройте Яндекс и получите НОВЫЙ код. Не перезагружайте вкладку до проверки.');return;}
   if(!code){cloudMsg('Введите код подтверждения с сайта Яндекса.');return;}
-  cloudMsg('Обмениваю код на токен (без Client Secret)…');
+  const btn=$('cloudConnect');btn.disabled=true;
+  cloudMsg('Запрос отправляется в Яндекс. Если браузер запретит соединение, покажу ошибку.');
+  const ctl=new AbortController();
+  const timeout=setTimeout(()=>ctl.abort(),12000);
   try{
     const body=new URLSearchParams({grant_type:'authorization_code',code,client_id:cloudClientId,code_verifier:cloudVerifier});
-    const res=await fetch('https://oauth.yandex.ru/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+    const res=await fetch('https://oauth.yandex.ru/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body,signal:ctl.signal});
+    cloudMsg('Ответ от Яндекса получен: HTTP '+res.status+'. Проверяю...');
     const payload=await res.json();
     if(!res.ok||!payload.access_token)throw Error(payload.error_description||payload.error||'HTTP '+res.status);
     cloudToken=payload.access_token;cloudVerifier=null;$('cloudCode').value='';cloudUi();
     cloudMsg('Авторизация выполнена. Проверяю доступ к специальной папке приложения…');
     const response=await cloudApi('https://cloud-api.yandex.net/v1/disk/resources?'+new URLSearchParams({path:'app:/'}));
     cloudMsg('Соединение подтверждено. Папка приложения доступна. Можно проверить загрузку или сохранение.');
-  }catch(e){cloudToken=null;cloudUi();cloudMsg('Подключение не подтверждено: '+e.message+'. Возможное ограничение браузера — CORS; не вводите токен вручную.');}
+  }catch(e){cloudToken=null;cloudUi();cloudMsg('Подключение НЕ подтверждено: '+(e.name==='AbortError'?'запрос не завершился за 12 секунд':e.message)+'. Возможное ограничение браузера — CORS. Не вводите токен вручную и не отправляйте его никому.');}
+  finally{clearTimeout(timeout);btn.disabled=false;}
 };
 async function cloudApi(url,options={}){
   if(!cloudToken)throw Error('Сначала подключитесь к Яндексу');
