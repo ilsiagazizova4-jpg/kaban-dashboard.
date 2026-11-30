@@ -9,7 +9,7 @@
 <h2 style="margin-top:0">Яндекс Диск · подключение (K02.10, тест)</h2>
 <p class="muted">Только выделенная папка OAuth-приложения (<code>app:/</code>). Она <b>не совпадает</b> с созданной вручную папкой «КАБАН / ТЕСТ». Токен хранится только в памяти этой вкладки, не в HTML, localStorage или резервной копии. Закрытие страницы отключит соединение.</p>
 <label style="display:block;margin:8px 0">Client ID приложения КАБАН (не секрет): <input id="cloudClientId" type="text" autocomplete="off" placeholder="Вставить Client ID" style="width:100%;max-width:440px;padding:9px;border:1px solid #aaa;border-radius:7px"></label>
-<div class="buttons"><button id="cloudAuthorize" type="button">1. Получить код у Яндекса</button> <button id="cloudDisconnect" type="button" class="secondary">Отключить</button></div>
+<div class="buttons"><button id="cloudAuthorize" type="button">1. Подготовить ссылку Яндекса</button> <a id="cloudAuthLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none;background:#255b94;color:white;text-decoration:none;border-radius:10px;padding:13px 15px;font-size:15px">2. Открыть Яндекс OAuth</a> <button id="cloudDisconnect" type="button" class="secondary">Отключить</button></div>
 <label style="display:block;margin:10px 0">Код подтверждения из Яндекса (10 минут): <input id="cloudCode" type="text" autocomplete="off" placeholder="Вставить код (не OAuth-токен)" style="width:100%;max-width:440px;padding:9px;border:1px solid #aaa;border-radius:7px"></label>
 <div class="buttons"><button id="cloudConnect" type="button">2. Проверить подключение</button> <button id="cloudRead" type="button" class="secondary" disabled>Загрузить из облака</button> <button id="cloudWrite" type="button" class="secondary" disabled>Сохранить в облако</button></div>
 <p class="muted" id="cloudStatus" aria-live="polite">Не подключено. Данные не отправляются.</p>
@@ -252,16 +252,17 @@ async function cloudChallenge(verifier){return cloudBase64Url(await crypto.subtl
 $('cloudAuthorize').onclick=async()=>{
   const id=$('cloudClientId').value.trim();
   if(!/^[a-zA-Z0-9_-]{10,100}$/.test(id)){cloudMsg('Введите Client ID со страницы Яндекс OAuth. Не вводите Client Secret.');return;}
-  cloudClientId=id;cloudToken=null;cloudUi();cloudVerifier=cloudRandom(40);
+  $('cloudAuthLink').style.display='none';$('cloudAuthLink').removeAttribute('href');cloudClientId=id;cloudToken=null;cloudUi();cloudVerifier=cloudRandom(40);
   try{
     const challenge=await cloudChallenge(cloudVerifier);
     const params=new URLSearchParams({response_type:'code',client_id:id,redirect_uri:'https://oauth.yandex.ru/verification_code',scope:'cloud_api:disk.app_folder',code_challenge:challenge,code_challenge_method:'S256'});
-    cloudMsg('Открываю Яндекс OAuth. Полученный КОД подтверждения вставьте сюда, не присылайте никому OAuth-токен. Не закрывайте эту вкладку.');
-    const w=window.open('https://oauth.yandex.ru/authorize?'+params,'_blank','noopener,noreferrer');
-    if(!w)cloudMsg('Браузер заблокировал новую вкладку. Разрешите всплывающие окна для КАБАН и повторите.');
+    const link=$('cloudAuthLink');
+    link.href='https://oauth.yandex.ru/authorize?'+params;
+    link.style.display='inline-block';
+    cloudMsg('Ссылка готова. Теперь нажмите «2. Открыть Яндекс OAuth». Ссылка открывается отдельным нажатием, без всплывающего окна. Вернитесь в эту вкладку и вставьте код подтверждения.');
   }catch(e){cloudMsg('Не удалось начать авторизацию: '+e.message);}
 };
-$('cloudDisconnect').onclick=()=>{cloudToken=null;cloudVerifier=null;cloudRemoteMeta=null;$('cloudCode').value='';cloudUi();cloudMsg('Отключено. Токен удалён из памяти вкладки.');};
+$('cloudDisconnect').onclick=()=>{cloudToken=null;cloudVerifier=null;cloudRemoteMeta=null;$('cloudCode').value='';$('cloudAuthLink').style.display='none';$('cloudAuthLink').removeAttribute('href');cloudUi();cloudMsg('Отключено. Токен удалён из памяти вкладки.');};
 $('cloudConnect').onclick=async()=>{
   const code=$('cloudCode').value.trim();
   if(!cloudVerifier||!cloudClientId){cloudMsg('Сначала нажмите «1. Получить код у Яндекса».');return;}
